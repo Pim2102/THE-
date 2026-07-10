@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>カタカナ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kosugi+Maru&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kosugi Maru', sans-serif; }
+        .card-inner { transition: transform 0.6s; transform-style: preserve-3d; }
+        .flipped { transform: rotateY(180deg); }
+        .card-front, .card-back { backface-visibility: hidden; position: absolute; width: 100%; height: 100%; }
+        .card-back { transform: rotateY(180deg); }
+        .perspective { perspective: 1000px; }
+        .scrollable-grid { height: 350px; overflow-y: auto; }
+        .scrollable-full { height: 400px; overflow-y: auto; }
+        button { transition: all 0.2s; }
+        button:active { transform: scale(0.95); }
+        #canvas-write { touch-action: none; background: white; cursor: crosshair; }
+    </style>
+</head>
+<body class="bg-red-50 text-gray-800 min-h-screen pb-10">
+
+    <div class="max-w-md mx-auto p-4">
+        <header class="flex justify-between items-center mb-6 relative">
+            <div class="w-10"></div>
+            <h1 class="text-3xl font-bold text-red-600 text-center flex-1">カタカナ</h1>
+            <button onclick="toggleSound()" id="sound-btn" class="text-2xl p-2 bg-white rounded-full shadow-sm border border-red-100">🔊</button>
+        </header>
+
+        <div id="filter-section" class="bg-white p-4 rounded-2xl border-2 border-red-100 shadow-sm mb-6">
+            <p class="text-sm text-red-400 mb-3 font-bold text-center">เลือกวรรคที่ต้องการฝึก:</p>
+            <div id="group-filters" class="grid grid-cols-4 gap-2 text-xs"></div>
+        </div>
+
+        <nav class="grid grid-cols-6 gap-1 bg-white p-2 rounded-2xl shadow-sm mb-6 border-2 border-red-100">
+            <button onclick="showTab('flashcard')" id="btn-flashcard" class="p-1 rounded-xl bg-red-500 text-white font-bold text-[9px]">การ์ด</button>
+            <button onclick="showTab('quiz')" id="btn-quiz" class="p-1 rounded-xl text-red-500 font-bold text-[9px]">ทายคำ</button>
+            <button onclick="showTab('game')" id="btn-game" class="p-1 rounded-xl text-red-500 font-bold text-[9px]">ผสม</button>
+            <button onclick="showTab('typing')" id="btn-typing" class="p-1 rounded-xl text-red-500 font-bold text-[9px]">พิมพ์</button>
+            <button onclick="showTab('writing')" id="btn-writing" class="p-1 rounded-xl text-red-500 font-bold text-[9px]">เขียน</button>
+            <button onclick="showTab('library')" id="btn-library" class="p-1 rounded-xl text-red-500 font-bold text-[9px]">คลัง</button>
+        </nav>
+
+        <div id="tab-flashcard" class="space-y-6">
+            <div id="card-container" class="relative w-full h-64 perspective" onclick="flipCard()">
+                <div id="card" class="card-inner w-full h-full relative cursor-pointer">
+                    <div class="card-front bg-white border-4 border-red-500 rounded-3xl flex items-center justify-center shadow-lg">
+                        <span id="card-front-text" class="text-7xl font-bold text-red-600">?</span>
+                    </div>
+                    <div class="card-back bg-red-500 border-4 border-red-500 rounded-3xl flex items-center justify-center shadow-lg text-white">
+                        <span id="card-back-text" class="text-6xl font-bold">...</span>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="shuffleDeck()" class="py-4 bg-white border-2 border-red-200 rounded-2xl text-red-500 font-bold shadow-sm hover:bg-red-50">สลับการ์ด</button>
+                <button onclick="nextCard()" class="py-4 bg-white border-2 border-red-200 rounded-2xl text-red-500 font-bold shadow-sm hover:bg-red-50">ถัดไป</button>
+            </div>
+        </div>
+
+        <div id="tab-quiz" class="hidden space-y-4">
+            <div class="bg-white p-6 rounded-2xl border-2 border-red-100 shadow-sm text-center">
+                <select id="quiz-mode" onchange="startQuiz()" class="text-sm bg-red-50 p-2 rounded-lg text-red-600 font-bold mb-4">
+                    <option value="k2r">カタカナ → Romaji</option>
+                    <option value="r2k">Romaji → カタカナ</option>
+                </select>
+                <div id="quiz-question" class="text-6xl font-bold text-red-600 mb-6 py-4">?</div>
+                <div id="quiz-options" class="grid grid-cols-2 gap-3"></div>
+            </div>
+        </div>
+
+        <div id="tab-game" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border-2 border-red-100 shadow-sm">
+                <div id="word-display" class="min-h-[4rem] flex items-center justify-center text-3xl text-red-600 font-bold mb-2 break-all border-b-2 border-red-100 pb-2">เลือกตัวอักษร</div>
+                <div id="meaning-container" class="hidden text-center mt-2 p-2 bg-red-100 rounded-lg">
+                    <span id="word-meaning" class="text-sm font-bold text-red-600"></span>
+                </div>
+                <div class="flex justify-between items-center mt-4 px-2">
+                    <button id="show-meaning-btn" onclick="revealMeaning()" class="hidden bg-red-500 text-white text-xs px-3 py-1 rounded-full font-bold">ความหมาย</button>
+                    <span id="word-count" class="text-xs text-red-400">0/20 ตัวอักษร</span>
+                    <button onclick="resetWord()" class="text-xs hover:text-red-600 text-red-400 font-bold">ล้างคำ</button>
+                </div>
+            </div>
+            <div id="katakana-grid" class="scrollable-grid bg-white p-4 rounded-2xl border border-red-100"></div>
+        </div>
+
+        <div id="tab-typing" class="hidden space-y-4">
+            <div class="bg-white p-6 rounded-2xl border-2 border-red-100 shadow-sm text-center">
+                <div class="flex gap-2 mb-4">
+                    <select id="typing-mode" class="flex-1 text-[10px] bg-red-50 p-2 rounded-lg text-red-600 font-bold">
+                        <option value="r2k">Romaji → Katakana</option>
+                        <option value="k2r">Katakana → Romaji</option>
+                        <option value="t2k">Thai → Katakana</option>
+                    </select>
+                    <select id="typing-count" class="w-20 text-[10px] bg-red-50 p-2 rounded-lg text-red-600 font-bold">
+                        <option value="5">5 ข้อ</option>
+                        <option value="10">10 ข้อ</option>
+                        <option value="20">20 ข้อ</option>
+                    </select>
+                    <button onclick="startTypingSession()" class="bg-red-500 text-white px-4 rounded-lg font-bold text-[10px]">เริ่ม</button>
+                </div>
+                <div id="typing-progress" class="text-xs text-red-400 font-bold mb-2">กดเริ่มเพื่อเริ่มฝึก</div>
+                <div id="typing-word" class="text-3xl font-bold text-red-600 mb-4 py-4 min-h-[5rem] flex items-center justify-center break-all">...</div>
+                <input type="text" id="typing-input" placeholder="พิมพ์คำตอบ..." class="w-full text-center text-xl p-4 rounded-xl border-2 border-red-200 focus:border-red-500 outline-none mb-4 uppercase">
+                <div class="flex gap-2">
+                    <button onclick="checkAnswer()" class="flex-1 bg-red-500 text-white p-3 rounded-xl font-bold">ตรวจสอบ</button>
+                    <button onclick="nextTypingWord()" class="flex-1 bg-red-200 text-red-700 p-3 rounded-xl font-bold">ข้าม</button>
+                </div>
+                <div id="typing-feedback" class="h-12 mt-4 font-bold text-red-400 text-sm"></div>
+            </div>
+        </div>
+
+        <div id="tab-writing" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border-2 border-red-100 shadow-sm text-center">
+                <p class="text-xs text-red-400 font-bold mb-2">เลือกตัวอักษรแล้วลากเส้นตามรอยประ:</p>
+                <div id="tracing-selector" class="flex flex-wrap justify-center gap-2 mb-4 max-h-32 overflow-y-auto"></div>
+                <div class="relative w-[300px] h-[300px] mx-auto border-2 border-dashed border-red-200 rounded-xl bg-white overflow-hidden">
+                    <canvas id="canvas-write" width="300" height="300" class="absolute top-0 left-0 w-full h-full"></canvas>
+                </div>
+                <button onclick="clearCanvas()" class="mt-4 w-full bg-red-500 text-white py-2 rounded-xl font-bold hover:bg-red-600 transition">ล้างกระดาน</button>
+            </div>
+        </div>
+
+        <div id="tab-library" class="hidden">
+            <div id="library-list" class="scrollable-full bg-white p-4 rounded-2xl border border-red-100 shadow-sm space-y-2 text-sm"></div>
+        </div>
+    </div>
+
+    <script>
+        const katakanaGroups = [
+            { name: 'A', data: [{char: 'ア', romaji: 'a'}, {char: 'イ', romaji: 'i'}, {char: 'ウ', romaji: 'u'}, {char: 'エ', romaji: 'e'}, {char: 'オ', romaji: 'o'}] },
+            { name: 'Ka', data: [{char: 'カ', romaji: 'ka'}, {char: 'キ', romaji: 'ki'}, {char: 'ク', romaji: 'ku'}, {char: 'ケ', romaji: 'ke'}, {char: 'コ', romaji: 'ko'}] },
+            { name: 'Sa', data: [{char: 'サ', romaji: 'sa'}, {char: 'シ', romaji: 'shi'}, {char: 'ス', romaji: 'su'}, {char: 'セ', romaji: 'se'}, {char: 'ソ', romaji: 'so'}] },
+            { name: 'Ta', data: [{char: 'タ', romaji: 'ta'}, {char: 'チ', romaji: 'chi'}, {char: 'ツ', romaji: 'tsu'}, {char: 'テ', romaji: 'te'}, {char: 'ト', romaji: 'to'}] },
+            { name: 'Na', data: [{char: 'ナ', romaji: 'na'}, {char: 'ニ', romaji: 'ni'}, {char: 'ヌ', romaji: 'nu'}, {char: 'ネ', romaji: 'ne'}, {char: 'ノ', romaji: 'no'}] },
+            { name: 'Ha', data: [{char: 'ハ', romaji: 'ha'}, {char: 'ヒ', romaji: 'hi'}, {char: 'フ', romaji: 'fu'}, {char: 'ヘ', romaji: 'he'}, {char: 'ホ', romaji: 'ho'}] },
+            { name: 'Ma', data: [{char: 'マ', romaji: 'ma'}, {char: 'ミ', romaji: 'mi'}, {char: 'ム', romaji: 'mu'}, {char: 'メ', romaji: 'me'}, {char: 'モ', romaji: 'mo'}] },
+            { name: 'Ya', data: [{char: 'ヤ', romaji: 'ya'}, {char: 'ユ', romaji: 'yu'}, {char: 'ヨ', romaji: 'yo'}] },
+            { name: 'Ra', data: [{char: 'ラ', romaji: 'ra'}, {char: 'リ', romaji: 'ri'}, {char: 'ル', romaji: 'ru'}, {char: 'レ', romaji: 're'}, {char: 'ロ', romaji: 'ro'}] },
+            { name: 'Wa/n', data: [{char: 'ワ', romaji: 'wa'}, {char: 'ヲ', romaji: 'wo'}, {char: 'ン', romaji: 'n'}] },
+            { name: 'Ga/Za', data: [{char: 'ガ', romaji: 'ga'}, {char: 'ギ', romaji: 'gi'}, {char: 'グ', romaji: 'gu'}, {char: 'ゲ', romaji: 'ge'}, {char: 'ゴ', romaji: 'go'}, {char: 'ザ', romaji: 'za'}, {char: 'ジ', romaji: 'ji'}, {char: 'ズ', romaji: 'zu'}, {char: 'ゼ', romaji: 'ze'}, {char: 'ゾ', romaji: 'zo'}] },
+            { name: 'Da/Ba', data: [{char: 'ダ', romaji: 'da'}, {char: 'ヂ', romaji: 'ji'}, {char: 'ヅ', romaji: 'zu'}, {char: 'デ', romaji: 'de'}, {char: 'ド', romaji: 'do'}, {char: 'バ', romaji: 'ba'}, {char: 'ビ', romaji: 'bi'}, {char: 'ブ', romaji: 'bu'}, {char: 'ベ', romaji: 'be'}, {char: 'ボ', romaji: 'bo'}] },
+            { name: 'Pa', data: [{char: 'パ', romaji: 'pa'}, {char: 'ピ', romaji: 'pi'}, {char: 'プ', romaji: 'pu'}, {char: 'ペ', romaji: 'pe'}, {char: 'ポ', romaji: 'po'}] },
+            { name: 'Spec', data: [{char: 'ァ', romaji: 'a'}, {char: 'ィ', romaji: 'i'}, {char: 'ゥ', romaji: 'u'}, {char: 'ェ', romaji: 'e'}, {char: 'ォ', romaji: 'o'}, {char: 'ャ', romaji: 'ya'}, {char: 'ュ', romaji: 'yu'}, {char: 'ョ', romaji: 'yo'}, {char: 'ー', romaji: '-'}, {char: 'ッ', romaji: 'tsu'}] }
+        ];
+
+        const wordDictionary = [
+            { word: 'アメリカ', romaji: 'amerika', meaning: 'อเมริกา' }, { word: 'イギリス', romaji: 'igirisu', meaning: 'อังกฤษ' }, { word: 'フランス', romaji: 'furansu', meaning: 'ฝรั่งเศส' }, { word: 'ドイツ', romaji: 'doitsu', meaning: 'เยอรมนี' }, { word: 'カナダ', romaji: 'kanada', meaning: 'แคนาดา' }, { word: 'イタリア', romaji: 'itaria', meaning: 'อิตาลี' }, { word: 'オーストラリア', romaji: 'oosutoraria', meaning: 'ออสเตรเลีย' }, { word: 'タイ', romaji: 'tai', meaning: 'ประเทศไทย' },
+            { word: 'パン', romaji: 'pan', meaning: 'ขนมปัง' }, { word: 'アイスクリーム', romaji: 'aisukuriimu', meaning: 'ไอศกรีม' }, { word: 'ソーセージ', romaji: 'sooseeji', meaning: 'ไส้กรอก' }, { word: 'ハンバーガー', romaji: 'hanbaagaa', meaning: 'แฮมเบอร์เกอร์' }, { word: 'ハム', romaji: 'hamu', meaning: 'แฮม' }, { word: 'ステーキ', romaji: 'suteeki', meaning: 'สเต็ก' }, { word: 'サラダ', romaji: 'sarada', meaning: 'สลัด' }, { word: 'カラアゲ', romaji: 'karaage', meaning: 'ไก่ทอด' }, { word: 'チャーハン', romaji: 'chaahan', meaning: 'ข้าวผัด' }, { word: 'ラーメン', romaji: 'raamen', meaning: 'บะหมี่' }, { word: 'カレーライス', romaji: 'kareeraisu', meaning: 'ข้าวแกงกะหรี่' }, { word: 'オムライス', romaji: 'omuraisu', meaning: 'ข้าวห่อไข่' },
+            { word: 'コーヒー', romaji: 'koohii', meaning: 'กาแฟ' }, { word: 'ミルク', romaji: 'miruku', meaning: 'นม' }, { word: 'ビール', romaji: 'biiru', meaning: 'เบียร์' }, { word: 'アイスチー', romaji: 'aisutii', meaning: 'ชาเย็น' }, { word: 'ジュース', romaji: 'juusu', meaning: 'น้ำผลไม้' }, { word: 'ウイスキー', romaji: 'uisukii', meaning: 'วิสกี้' },
+            { word: 'ドリアン', romaji: 'dorian', meaning: 'ทุเรียน' }, { word: 'パパイヤ', romaji: 'papaiya', meaning: 'มะละกอ' }, { word: 'オレンジ', romaji: 'orenji', meaning: 'ส้ม' }, { word: 'ココナッツ', romaji: 'kokonattsu', meaning: 'มะพร้าว' }, { word: 'パイナップル', romaji: 'painappuru', meaning: 'สับปะรด' }, { word: 'バナナ', romaji: 'banana', meaning: 'กล้วย' }, { word: 'マンゴー', romaji: 'mangoo', meaning: 'มะม่วง' }, { word: 'ランブータン', romaji: 'ranbuutan', meaning: 'เงาะ' }, { word: 'マンゴスチン', romaji: 'mangosuchin', meaning: 'มังคุด' }, { word: 'メロン', romaji: 'meron', meaning: 'แคนตาลูป' }, { word: 'グアバ', romaji: 'guaba', meaning: 'ฝรั่ง' }, { word: 'キウイ', romaji: 'kiwi', meaning: 'กีวี' }, { word: 'アップル', romaji: 'appuru', meaning: 'แอปเปิ้ล' }, { word: 'アボガド', romaji: 'abogado', meaning: 'อะโวคาโด' }, { word: 'チェリー', romaji: 'cherii', meaning: 'เชอรี่' }, { word: 'レモン', romaji: 'remon', meaning: 'มะนาว' },
+            { word: 'トマト', romaji: 'tomato', meaning: 'มะเขือเทศ' }, { word: 'レタス', romaji: 'retasu', meaning: 'ผักกาดแก้ว' }, { word: 'キャベツ', romaji: 'kyabetsu', meaning: 'กะหล่ำปลี' }, { word: 'セロリ', romaji: 'serori', meaning: 'ขึ้นฉ่าย' }, { word: 'カリフラワー', romaji: 'karifurawa', meaning: 'ดอกกะหล่ำ' }, { word: 'アスパラガス', romaji: 'asuparagasu', meaning: 'หน่อไม้ฝรั่ง' }, { word: 'マッシュルーム', romaji: 'masshuruumu', meaning: 'เห็ด' }, { word: 'カボチャ', romaji: 'kabocha', meaning: 'ฟักทอง' }, { word: 'ペッパー', romaji: 'peppaa', meaning: 'พริกไทย' }, { word: 'ピーマン', romaji: 'piiman', meaning: 'พริกหวาน' },
+            { word: 'タオル', romaji: 'taoru', meaning: 'ผ้าขนหนู' }, { word: 'ファックス', romaji: 'fakkusu', meaning: 'แฟกซ์' }, { word: 'ラッシュアワー', romaji: 'rasshuawaa', meaning: 'ชั่วโมงเร่งด่วน' }, { word: 'サンドイッチ', romaji: 'sandoicchi', meaning: 'แซนด์วิช' }, { word: 'ブレーキ', romaji: 'bureeki', meaning: 'เบรก' }, { word: 'ケーキ', romaji: 'keeki', meaning: 'เค้ก' }, { word: 'カード', romaji: 'kaado', meaning: 'บัตร' }, { word: 'チケット', romaji: 'chiketto', meaning: 'ตั๋ว' },
+            { word: 'テレビ', romaji: 'terebi', meaning: 'โทรทัศน์' }, { word: 'ラジオ', romaji: 'rajio', meaning: 'วิทยุ' }, { word: 'パソコン', romaji: 'pasokon', meaning: 'คอมพิวเตอร์' }, { word: 'スマホ', romaji: 'sumaho', meaning: 'สมาร์ทโฟน' }, { word: 'カメラ', romaji: 'kamera', meaning: 'กล้อง' }, { word: 'エアコン', romaji: 'eakon', meaning: 'เครื่องปรับอากาศ' }, { word: 'トイレ', romaji: 'toire', meaning: 'ห้องน้ำ' }, { word: 'ベッド', romaji: 'beddo', meaning: 'เตียง' }, { word: 'ソファ', romaji: 'sofa', meaning: 'โซฟา' }, { word: 'テーブル', romaji: 'teeburu', meaning: 'โต๊ะ' },
+            { word: 'シャツ', romaji: 'shatsu', meaning: 'เสื้อเชิ้ต' }, { word: 'スカート', romaji: 'sukaato', meaning: 'กระโปรง' }, { word: 'パンツ', romaji: 'pantsu', meaning: 'กางเกง' }, { word: 'ジーンズ', romaji: 'jiinzu', meaning: 'กางเกงยีนส์' }, { word: 'コート', romaji: 'kooto', meaning: 'เสื้อโค้ท' }, { word: 'ドレス', romaji: 'doresu', meaning: 'เดรส' }, { word: 'スーツ', romaji: 'suutsu', meaning: 'สูท' }, { word: 'シューズ', romaji: 'shuuzu', meaning: 'รองเท้าผ้าใบ' }, { word: 'サンダル', romaji: 'sandaru', meaning: 'รองเท้าแตะ' }, { word: 'バッグ', romaji: 'baggu', meaning: 'กระเป๋า' },
+            { word: 'サッカー', romaji: 'sakkaa', meaning: 'ฟุตบอล' }, { word: 'バスケットボール', romaji: 'basukettobooru', meaning: 'บาสเกตบอล' }, { word: 'テニス', romaji: 'tenisu', meaning: 'เทนนิส' }, { word: 'ゴルフ', romaji: 'gorufu', meaning: 'กอล์ฟ' }, { word: 'バレーボール', romaji: 'bareebooru', meaning: 'วอลเลย์บอล' }, { word: 'スキー', romaji: 'sukii', meaning: 'สกี' }, { word: 'スケート', romaji: 'sukeeto', meaning: 'สเก็ต' }, { word: 'ジョギング', romaji: 'jogingu', meaning: 'วิ่ง' }, { word: 'ヨガ', romaji: 'yoga', meaning: 'โยคะ' }, { word: 'ダンス', romaji: 'dansu', meaning: 'เต้นรำ' },
+            { word: 'ドクター', romaji: 'dokutaa', meaning: 'หมอ' }, { word: 'ナース', romaji: 'naasu', meaning: 'พยาบาล' }, { word: 'エンジニア', romaji: 'enjinia', meaning: 'วิศวกร' }, { word: 'シェフ', romaji: 'shefu', meaning: 'เชฟ' }, { word: 'パイロット', romaji: 'pairotto', meaning: 'นักบิน' }, { word: 'デザイナー', romaji: 'dezainaa', meaning: 'นักออกแบบ' }, { word: 'アーティスト', romaji: 'aatisuto', meaning: 'ศิลปิน' }, { word: 'タクシードライバー', romaji: 'takushiidoraibaa', meaning: 'คนขับแท็กซี่' }, { word: 'スポーツ選手', romaji: 'supootsusenshu', meaning: 'นักกีฬา' }, { word: 'ミュージシャン', romaji: 'myuujishan', meaning: 'นักดนตรี' },
+            { word: 'ホテル', romaji: 'hoteru', meaning: 'โรงแรม' }, { word: 'レストラン', romaji: 'resutoran', meaning: 'ร้านอาหาร' }, { word: 'スーパー', romaji: 'suupaa', meaning: 'ซูเปอร์มาร์เก็ต' }, { word: 'コンビニ', romaji: 'konbini', meaning: 'ร้านสะดวกซื้อ' }, { word: 'ショッピングモール', romaji: 'shoppingumooru', meaning: 'ห้างสรรพสินค้า' }, { word: 'ビーチ', romaji: 'biichi', meaning: 'ชายหาด' }, { word: 'パーク', romaji: 'paaku', meaning: 'สวนสาธารณะ' }, { word: 'ミュージアム', romaji: 'myuujiamu', meaning: 'พิพิธภัณฑ์' }, { word: 'オフィス', romaji: 'ofisu', meaning: 'สำนักงาน' }, { word: 'シアター', romaji: 'shiataa', meaning: 'โรงละคร' },
+            { word: 'インターネット', romaji: 'intaanetto', meaning: 'อินเทอร์เน็ต' }, { word: 'ウェブサイト', romaji: 'webusaito', meaning: 'เว็บไซต์' }, { word: 'アプリ', romaji: 'apuri', meaning: 'แอปพลิเคชัน' }, { word: 'メール', romaji: 'meeru', meaning: 'อีเมล' }, { word: 'パスワード', romaji: 'pasuwaado', meaning: 'รหัสผ่าน' }, { word: 'ソフトウェア', romaji: 'sofutowea', meaning: 'ซอฟต์แวร์' }, { word: 'ハードウェア', romaji: 'haadowea', meaning: 'ฮาร์ดแวร์' }, { word: 'プログラム', romaji: 'puroguramu', meaning: 'โปรแกรม' }, { word: 'アカウント', romaji: 'akaunto', meaning: 'บัญชีผู้ใช้' }, { word: 'ダウンロード', romaji: 'daunroodo', meaning: 'ดาวน์โหลด' },
+            { word: 'ラオス', romaji: 'raosu', meaning: 'ลาว' }, { word: 'ハワイ', romaji: 'hawai', meaning: 'ฮาวาย' }, { word: 'スイス', romaji: 'suisu', meaning: 'สวิตเซอร์แลนด์' }, { word: 'ロシア', romaji: 'roshia', meaning: 'รัสเซีย' }, { word: 'イラン', romaji: 'iran', meaning: 'อิหร่าน' }, { word: 'マニラ', romaji: 'manira', meaning: 'มะนิลา' }, { word: 'メキシコ', romaji: 'mekishiko', meaning: 'เม็กซิโก' }, { word: 'スリランカ', romaji: 'suriranka', meaning: 'ศรีลังกา' }, { word: 'メモ', romaji: 'memo', meaning: 'บันทึก' }, { word: 'タオル', romaji: 'taoru', meaning: 'ผ้าขนหนู' }, { word: 'ランチ', romaji: 'ranchi', meaning: 'อาหารกลางวัน' }, { word: 'インク', romaji: 'inku', meaning: 'หมึก' }, { word: 'マイク', romaji: 'maiku', meaning: 'ไมโครโฟน' }, { word: 'ワイン', romaji: 'wain', meaning: 'ไวน์' }, { word: 'アイロン', romaji: 'airon', meaning: 'เตารีด' }, { word: 'マラソン', romaji: 'marason', meaning: 'มาราธอน' }, { word: 'ハンカチ', romaji: 'hankachi', meaning: 'ผ้าเช็ดหน้า' }, { word: 'クリスマス', romaji: 'kurisumasu', meaning: 'คริสต์มาส' }, { word: 'タイ', romaji: 'tai', meaning: 'ไทย' }, { word: 'カメラ', romaji: 'kamera', meaning: 'กล้อง' }, { word: 'ナイフ', romaji: 'naifu', meaning: 'มีด' }, { word: 'ミルク', romaji: 'miruku', meaning: 'นม' }, { word: 'テニス', romaji: 'tenisu', meaning: 'เทนนิส' }, { word: 'テスト', romaji: 'tesuto', meaning: 'ข้อสอบ' }, { word: 'ホテル', romaji: 'hoteru', meaning: 'โรงแรม' }, { word: 'シルク', romaji: 'shiruku', meaning: 'ผ้าไหม' }, { word: 'クラス', romaji: 'kurasu', meaning: 'ชั้นเรียน' }, { word: 'トイレ', romaji: 'toire', meaning: 'ห้องน้ำ' }, { word: 'レモン', romaji: 'remon', meaning: 'มะนาว' }, { word: 'トマト', romaji: 'tomato', meaning: 'มะเขือเทศ' }, { word: 'サイン', romaji: 'sain', meaning: 'ลายเซ็น' }, { word: 'テキスト', romaji: 'tekisuto', meaning: 'ข้อความ' }, { word: 'アメリカ', romaji: 'amerika', meaning: 'อเมริกา' }, { word: 'ステレオ', romaji: 'sutereo', meaning: 'สเตอริโอ' }, { word: 'ハンサム', romaji: 'hansamu', meaning: 'หล่อ' }, { word: 'ネクタイ', romaji: 'nekutai', meaning: 'เนคไท' }, { word: 'エアコン', romaji: 'eakon', meaning: 'เครื่องปรับอากาศ' }, { word: 'レストラン', romaji: 'resutoran', meaning: 'ร้านอาหาร' }, { word: 'バス', romaji: 'basu', meaning: 'รถบัส' }, { word: 'ピアノ', romaji: 'piano', meaning: 'เปียโน' }, { word: 'ラジオ', romaji: 'rajio', meaning: 'วิทยุ' }, { word: 'インド', romaji: 'indo', meaning: 'อินเดีย' }, { word: 'ドイツ', romaji: 'doitsu', meaning: 'เยอรมนี' }, { word: 'プール', romaji: 'puuru', meaning: 'สระว่ายน้ำ' }, { word: 'ツアー', romaji: 'tsuaa', meaning: 'ทัวร์' }, { word: 'イギリス', romaji: 'igirisu', meaning: 'อังกฤษ' }, { word: 'セミナー', romaji: 'semina', meaning: 'สัมมนา' }, { word: 'レポート', romaji: 'repooto', meaning: 'รายงาน' }, { word: 'スポーツ', romaji: 'supootsu', meaning: 'กีฬา' }, { word: 'ニュース', romaji: 'nyuusu', meaning: 'ข่าว' }, { word: 'タクシー', romaji: 'takushii', meaning: 'แท็กซี่' }, { word: 'サッカー', romaji: 'sakkaa', meaning: 'ฟุตบอล' }, { word: 'ジュース', romaji: 'juusu', meaning: 'น้ำผลไม้' }, { word: 'ガソリン', romaji: 'gasorin', meaning: 'น้ำมัน' }, { word: 'カレンダー', romaji: 'karendaa', meaning: 'ปฏิทิน' }, { word: 'マレーシア', romaji: 'mareeshia', meaning: 'มาเลเซีย' }, { word: 'ネックレス', romaji: 'nekkuresu', meaning: 'สร้อยคอ' }, { word: 'コンピュータ', romaji: 'konpyuuta', meaning: 'คอมพิวเตอร์' }, { word: 'ラジオ', romaji: 'rajio', meaning: 'วิทยุ' }, { word: 'ポスト', romaji: 'posuto', meaning: 'ตู้ไปรษณีย์' }, { word: 'テレビ', romaji: 'terebi', meaning: 'โทรทัศน์' }, { word: 'アンテナ', romaji: 'antena', meaning: 'เสาอากาศ' }, { word: 'アパート', romaji: 'apaato', meaning: 'อพาร์ตเมนต์' }, { word: 'エレベーター', romaji: 'erebeetaa', meaning: 'ลิฟต์' }, { word: 'アイスクリーム', romaji: 'aisukuriimu', meaning: 'ไอศกรีม' }, { word: 'インク', romaji: 'inku', meaning: 'หมึก' }, { word: 'ガラス', romaji: 'garasu', meaning: 'แก้ว' }, { word: 'ビール', romaji: 'biiru', meaning: 'เบียร์' }, { word: 'コーヒー', romaji: 'koohii', meaning: 'กาแฟ' }, { word: 'ズボン', romaji: 'zubon', meaning: 'กางเกง' }, { word: 'アルバイト', romaji: 'arubaito', meaning: 'งานพิเศษ' }, { word: 'ヨーグルト', romaji: 'yooguruto', meaning: 'โยเกิร์ต' }, { word: 'ピザ', romaji: 'piza', meaning: 'พิซซ่า' }, { word: 'マカロニ', romaji: 'makaroni', meaning: 'มักกะโรนี' }, { word: 'トマト', romaji: 'tomato', meaning: 'มะเขือเทศ' }, { word: 'タバコ', romaji: 'tabako', meaning: 'ยาสูบ' }, { word: 'バーツ', romaji: 'baatsu', meaning: 'บาท' }, { word: 'サタン', romaji: 'satan', meaning: 'สตางค์' }, { word: 'バンコク', romaji: 'bankoku', meaning: 'กรุงเทพ' }, { word: 'ナンプラー', romaji: 'nanpuraa', meaning: 'น้ำปลา' }, { word: 'パッタイ', romaji: 'pattai', meaning: 'ผัดไทย' }, { word: 'パクチー', romaji: 'pakuchii', meaning: 'ผักชี' }, { word: 'ソムタム', romaji: 'somutamu', meaning: 'ส้มตำ' }, { word: 'タクロー', romaji: 'takuroo', meaning: 'ตะกร้อ' }, { word: 'ソンクラーン', romaji: 'sonkuraan', meaning: 'สงกรานต์' }
+        ];
+
+        let audioEnabled = true, lastIndex = -1, practiceDeck = [], selectedGroups = ['A'], selectedWord = [];
+        let typingQueue = [], currentIndex = 0;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function toggleSound() { audioEnabled = !audioEnabled; document.getElementById('sound-btn').innerText = audioEnabled ? '🔊' : '🔇'; }
+
+        function playSound(type) {
+            if (!audioEnabled) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            if (type === 'success') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1318, audioCtx.currentTime + 0.1);
+            } else {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(110, audioCtx.currentTime + 0.1);
+            }
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function showTab(tab) {
+            ['flashcard', 'quiz', 'game', 'typing', 'writing', 'library'].forEach(t => {
+                document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+                document.getElementById('btn-' + t).className = (t === tab) ? 'p-1 rounded-xl bg-red-500 text-white font-bold text-[9px]' : 'p-1 rounded-xl text-red-500 font-bold text-[9px]';
+            });
+            document.getElementById('filter-section').classList.toggle('hidden', !['flashcard', 'quiz', 'game'].includes(tab));
+            if (tab === 'library') populateLibrary();
+        }
+
+        function populateLibrary() {
+            const sortedList = [...wordDictionary].sort((a, b) => a.word.localeCompare(b.word, 'ja'));
+            const list = document.getElementById('library-list');
+            list.innerHTML = sortedList.map(w => `<div class="p-2 border-b border-red-50 flex justify-between"><span class="font-bold text-red-600">${w.word}</span><span class="text-[10px] text-gray-500">${w.romaji} : ${w.meaning}</span></div>`).join('');
+        }
+
+        function startTypingSession() {
+            const count = parseInt(document.getElementById('typing-count').value);
+            typingQueue = [...wordDictionary].sort(() => 0.5 - Math.random()).slice(0, count);
+            currentIndex = 0;
+            document.getElementById('typing-feedback').innerText = "";
+            nextTypingWord();
+        }
+
+        function nextTypingWord() {
+            if (currentIndex >= typingQueue.length) {
+                document.getElementById('typing-word').innerText = "จบการฝึก!";
+                document.getElementById('typing-feedback').innerText = "ทำครบแล้ว!";
+                return;
+            }
+            const word = typingQueue[currentIndex];
+            const mode = document.getElementById('typing-mode').value;
+            document.getElementById('typing-progress').innerText = `ข้อ ${currentIndex + 1} / ${typingQueue.length}`;
+            document.getElementById('typing-word').innerText = (mode === 'r2k') ? word.romaji : (mode === 'k2r') ? word.word : word.meaning;
+            document.getElementById('typing-input').value = "";
+            document.getElementById('typing-feedback').innerText = "";
+        }
+
+        function checkAnswer() {
+            const word = typingQueue[currentIndex];
+            const val = document.getElementById('typing-input').value.trim();
+            const mode = document.getElementById('typing-mode').value;
+            let ans = (mode === 'r2k' || mode === 't2k') ? word.word : word.romaji.toLowerCase();
+            let userVal = (mode === 'r2k' || mode === 't2k') ? val : val.toLowerCase();
+            
+            const fb = document.getElementById('typing-feedback');
+            if (userVal === ans) {
+                playSound('success');
+                fb.innerHTML = `<span class="text-green-600">ถูกต้อง!</span><br><span class="text-xs text-gray-500">${word.word} (${word.meaning})</span>`;
+                currentIndex++;
+                setTimeout(nextTypingWord, 1500);
+            } else { 
+                playSound('fail'); 
+                fb.innerText = "ลองใหม่อีกครั้ง!"; 
+            }
+        }
+
+        function updateDeck() {
+            practiceDeck = [];
+            selectedGroups.forEach(gName => { const grp = katakanaGroups.find(g => g.name === gName); if (grp) practiceDeck.push(...grp.data); });
+            nextCard();
+        }
+        function shuffleDeck() { practiceDeck.sort(() => Math.random() - 0.5); nextCard(); }
+        function nextCard() {
+            if (practiceDeck.length === 0) return;
+            document.getElementById('card').classList.remove('flipped');
+            let randIndex; do { randIndex = Math.floor(Math.random() * practiceDeck.length); } while (randIndex === lastIndex && practiceDeck.length > 1);
+            lastIndex = randIndex;
+            setTimeout(() => {
+                document.getElementById('card-front-text').innerText = practiceDeck[randIndex].char;
+                document.getElementById('card-back-text').innerText = practiceDeck[randIndex].romaji;
+            }, 300);
+        }
+        function flipCard() { document.getElementById('card').classList.toggle('flipped'); }
+        function startQuiz() {
+            if (practiceDeck.length < 2) return;
+            const mode = document.getElementById('quiz-mode').value;
+            const target = practiceDeck[Math.floor(Math.random() * practiceDeck.length)];
+            document.getElementById('quiz-question').innerText = (mode === 'k2r') ? target.char : target.romaji;
+            const options = [target];
+            while (options.length < 4 && options.length < practiceDeck.length) {
+                const opt = practiceDeck[Math.floor(Math.random() * practiceDeck.length)];
+                if (!options.includes(opt)) options.push(opt);
+            }
+            options.sort(() => Math.random() - 0.5);
+            const container = document.getElementById('quiz-options');
+            container.innerHTML = "";
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "bg-white border-2 border-red-200 p-4 rounded-xl font-bold text-red-500 hover:bg-red-50";
+                btn.innerText = (mode === 'k2r') ? opt.romaji : opt.char;
+                btn.onclick = () => { playSound(opt === target ? 'success' : 'fail'); if(opt === target) startQuiz(); };
+                container.appendChild(btn);
+            });
+        }
+        const filterContainer = document.getElementById('group-filters');
+        katakanaGroups.forEach(g => {
+            const label = document.createElement('label');
+            label.className = "flex flex-col items-center gap-1 cursor-pointer";
+            label.innerHTML = `<input type="checkbox" ${selectedGroups.includes(g.name) ? 'checked' : ''} onchange="toggleGroup('${g.name}')" class="accent-red-500"> <span>${g.name}</span>`;
+            filterContainer.appendChild(label);
+        });
+        function toggleGroup(name) {
+            if (selectedGroups.includes(name)) { if (selectedGroups.length > 1) selectedGroups = selectedGroups.filter(g => g !== name); else return; } else selectedGroups.push(name);
+            updateDeck();
+        }
+        const grid = document.getElementById('katakana-grid');
+        katakanaGroups.forEach(g => {
+            const groupSection = document.createElement('div');
+            groupSection.innerHTML = `<p class="text-[10px] font-bold text-red-400 mb-1 mt-2">${g.name} วรรค</p>`;
+            const btnGrid = document.createElement('div');
+            btnGrid.className = "grid grid-cols-5 gap-1";
+            g.data.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = "bg-white p-1 rounded border border-red-100 text-red-500 font-bold text-sm hover:bg-red-50";
+                btn.innerText = item.char;
+                btn.onclick = () => { if (selectedWord.length < 20) { selectedWord.push(item.char); updateGameUI(); } };
+                btnGrid.appendChild(btn);
+            });
+            groupSection.appendChild(btnGrid);
+            grid.appendChild(groupSection);
+        });
+        function updateGameUI() {
+            const currentStr = selectedWord.join('');
+            document.getElementById('word-display').innerText = currentStr || "เลือกตัวอักษร";
+            document.getElementById('word-count').innerText = `${selectedWord.length}/20`;
+            const found = wordDictionary.find(d => d.word === currentStr);
+            document.getElementById('show-meaning-btn').classList.toggle('hidden', !found);
+            if (!found) document.getElementById('meaning-container').classList.add('hidden');
+            else document.getElementById('word-meaning').innerText = found.meaning;
+        }
+        function revealMeaning() { document.getElementById('meaning-container').classList.remove('hidden'); }
+        function resetWord() { selectedWord = []; updateGameUI(); }
+        
+        // Canvas Drawing logic
+        const canvas = document.getElementById('canvas-write');
+        const ctx = canvas.getContext('2d');
+        let drawing = false;
+        let currentGuide = '';
+
+        function draw(e) {
+            if (!drawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || e.touches[0].clientX) - rect.left;
+            const y = (e.clientY || e.touches[0].clientY) - rect.top;
+            
+            ctx.strokeStyle = '#ef4444'; 
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            ctx.lineTo(x, y); 
+            ctx.stroke(); 
+            ctx.beginPath(); 
+            ctx.moveTo(x, y);
+        }
+
+        canvas.addEventListener('mousedown', () => { drawing = true; ctx.beginPath(); });
+        canvas.addEventListener('mouseup', () => { drawing = false; });
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('touchstart', (e) => { drawing = true; ctx.beginPath(); draw(e); });
+        canvas.addEventListener('touchend', () => { drawing = false; });
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); draw(e); }, {passive: false});
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (currentGuide) drawTracingGuide(currentGuide);
+        }
+
+        // Initialize Tracing Selector (Combined)
+        const tracingSelector = document.getElementById('tracing-selector');
+        katakanaGroups.forEach(g => {
+            g.data.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = "px-2 py-1 bg-red-100 rounded text-red-600 font-bold hover:bg-red-200 text-sm";
+                btn.innerText = item.char;
+                btn.onclick = () => drawTracingGuide(item.char);
+                tracingSelector.appendChild(btn);
+            });
+        });
+
+        function drawTracingGuide(char) {
+            currentGuide = char;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = '#fca5a5';
+            ctx.lineWidth = 2;
+            ctx.font = '200px Kosugi Maru';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeText(char, canvas.width / 2, canvas.height / 2);
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#ef4444';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText("เขียนทับตามรอยประ (บนลงล่าง, ซ้ายไปขวา)", canvas.width / 2, 30);
+        }
+
+        updateDeck();
+    </script>
+</body>
+</html>
